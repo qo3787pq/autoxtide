@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoXTIDE — XTIDE Option ROM Padder &amp; Checksum Tool</title>
+<style>
+  :root {
+    --bg: #0c1017;
+    --panel: #141a23;
+    --panel-alt: #1a222e;
+    --border: #283344;
+    --border-hi: #3c4d66;
+    --text: #e6edf3;
+    --muted: #8b9bb0;
+    --accent: #58a6ff;
+    --accent-dim: rgba(88, 166, 255, 0.14);
+    --ok: #3fb950;
+    --ok-dim: rgba(63, 185, 80, 0.14);
+    --warn: #d29922;
+    --warn-dim: rgba(210, 153, 34, 0.16);
+    --err: #f85149;
+    --err-dim: rgba(248, 81, 73, 0.15);
+    --purple: #bc8cff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 14px; line-height: 1.45;
+  }
+
+  .app {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 18px 20px 36px;
+  }
+
+  /* Header */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    width: 38px; height: 38px; border-radius: 8px;
+    background: linear-gradient(135deg, #1f6feb, #3fb950);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 800; font-size: 14px; color: #0c1017;
+    letter-spacing: -0.5px; flex-shrink: 0;
+  }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+  .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    font-size: 12px; font-family: var(--mono);
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted);
+  }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .pill.warn .dot { background: var(--warn); }
+  .pill.err .dot { background: var(--err); }
+  .pill.accent { border-color: rgba(88,166,255,0.45); color: var(--accent); background: var(--accent-dim); }
+  .pill.accent .dot { background: var(--accent); }
+
+  button, .btn {
+    appearance: none;
+    background: var(--panel-alt); color: var(--text);
+    border: 1px solid var(--border-hi);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font-size: 13px; font-weight: 600; font-family: var(--sans);
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background 0.12s, border-color 0.12s, transform 0.06s;
+  }
+  button:hover:not(:disabled) { background: #232e3f; border-color: var(--accent); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary {
+    background: #1f6feb; border-color: #388bfd; color: #ffffff;
+  }
+  button.primary:hover:not(:disabled) { background: #388bfd; border-color: #79c0ff; }
+  button.ok-btn {
+    background: #238636; border-color: #3fb950; color: #ffffff;
+  }
+  button.ok-btn:hover:not(:disabled) { background: #2ea043; border-color: #56d364; }
+  button.sm { padding: 4px 9px; font-size: 12px; }
+
+  /* Grid Layout */
+  .grid {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .card + .card { margin-top: 16px; }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 15px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.015);
+  }
+  .card-title {
+    font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); display: flex; align-items: center; gap: 8px;
+  }
+  .step-num {
+    width: 20px; height: 20px; border-radius: 5px;
+    background: var(--accent-dim); color: var(--accent);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11px; font-weight: 800;
+  }
+  .card-body { padding: 14px 15px; }
+
+  /* ROM List */
+  .rom-toolbar {
+    display: flex; gap: 8px; margin-bottom: 10px;
+  }
+  .input, select {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px;
+    font-size: 13px; font-family: var(--sans);
+    outline: none;
+  }
+  .input:focus, select:focus { border-color: var(--accent); }
+  .rom-search { flex: 1; min-width: 0; }
+
+  .rom-hint {
+    font-size: 12px; color: var(--muted);
+    background: var(--panel-alt); border: 1px dashed var(--border-hi);
+    border-radius: 7px; padding: 8px 10px; margin-bottom: 10px;
+  }
+  .rom-hint strong { color: var(--text); }
+
+  .rom-list {
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 620px; overflow-y: auto; padding-right: 2px;
+  }
+  .rom-item {
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    border-radius: 8px;
+    padding: 9px 11px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .rom-item:hover { border-color: var(--border-hi); background: #202a38; }
+  .rom-item.selected {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .rom-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .rom-name {
+    font-family: var(--mono); font-weight: 700; font-size: 13px; color: var(--text);
+  }
+  .rom-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .tag {
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 4px; text-transform: uppercase;
+    border: 1px solid var(--border-hi); background: rgba(255,255,255,0.04); color: var(--muted);
+  }
+  .tag.ok { color: var(--ok); border-color: rgba(63,185,80,0.45); background: var(--ok-dim); }
+  .tag.warn { color: var(--warn); border-color: rgba(210,153,34,0.45); background: var(--warn-dim); }
+  .tag.err { color: var(--err); border-color: rgba(248,81,73,0.45); background: var(--err-dim); }
+  .tag.arch { color: var(--accent); border-color: rgba(88,166,255,0.35); background: var(--accent-dim); }
+  .tag.large { color: var(--purple); border-color: rgba(188,140,255,0.4); background: rgba(188,140,255,0.12); }
+
+  .rom-meta {
+    margin-top: 4px; font-size: 12px; color: var(--muted);
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .rom-desc {
+    margin-top: 3px; font-size: 11.5px; color: #9eb0c7;
+  }
+
+  /* Chip Selector Grid */
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 8px;
+  }
+  .chip-card {
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    border-radius: 8px;
+    padding: 9px 10px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s, opacity 0.12s;
+    position: relative;
+  }
+  .chip-card:hover { border-color: var(--border-hi); background: #202a38; }
+  .chip-card.selected {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .chip-card.too-small { opacity: 0.65; }
+  .chip-card.too-small.selected {
+    border-color: var(--err);
+    background: var(--err-dim);
+    opacity: 1;
+  }
+  .chip-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  .chip-name { font-family: var(--mono); font-weight: 800; font-size: 13.5px; }
+  .chip-size { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-top: 2px; font-weight: 700; }
+  .chip-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .custom-size-row {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .custom-size-row.visible { display: flex; }
+
+  /* Options Row */
+  .opts-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 700px) { .opts-grid { grid-template-columns: 1fr; } }
+
+  .field label {
+    display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px;
+  }
+  .field select, .field input[type="text"] { width: 100%; }
+  .field-help { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+
+  /* Fit Banner */
+  .banner {
+    border-radius: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .banner.ok { background: var(--ok-dim); border-color: rgba(63,185,80,0.45); }
+  .banner.warn { background: var(--warn-dim); border-color: rgba(210,153,34,0.5); }
+  .banner.err { background: var(--err-dim); border-color: rgba(248,81,73,0.55); }
+  .banner-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .banner.ok .banner-title { color: var(--ok); }
+  .banner.warn .banner-title { color: var(--warn); }
+  .banner.err .banner-title { color: var(--err); }
+  .banner-sub { font-size: 12.5px; color: var(--text); margin-top: 3px; }
+
+  /* Visual Memory Map */
+  .memmap-wrap { margin-bottom: 14px; }
+  .memmap-label {
+    display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted);
+    font-family: var(--mono); margin-bottom: 5px;
+  }
+  .memmap-bar {
+    height: 22px; border-radius: 6px; overflow: hidden;
+    background: #0b0f14; border: 1px solid var(--border);
+    display: flex; width: 100%;
+  }
+  .seg { height: 100%; transition: width 0.2s; position: relative; }
+  .seg.code { background: #1f6feb; }
+  .seg.rompad { background: #388bfd55; border-right: 2px solid var(--ok); }
+  .seg.mirror { background: repeating-linear-gradient(45deg, #1f6feb88, #1f6feb88 6px, #2a3950 6px, #2a3950 12px); }
+  .seg.unused { background: #1e2633; }
+  .seg.overflow { background: var(--err); }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 11.5px; color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  /* Metrics Grid */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .metric {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .metric-k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .metric-v { font-family: var(--mono); font-size: 13.5px; font-weight: 700; margin-top: 2px; }
+  .metric-v.ok { color: var(--ok); }
+  .metric-v.err { color: var(--err); }
+  .metric-v.warn { color: var(--warn); }
+
+  /* Hex Inspector */
+  .hex-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;
+  }
+  @media (max-width: 780px) { .hex-grid { grid-template-columns: 1fr; } }
+  .hex-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 9px 10px;
+    overflow-x: auto;
+  }
+  .hex-title { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; font-family: var(--mono); }
+  .hex-pre {
+    margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #c9d1d9;
+    white-space: pre;
+  }
+  .hl-sig { color: #58a6ff; font-weight: 800; }
+  .hl-sz { color: #d29922; font-weight: 800; }
+  .hl-ck { color: #3fb950; font-weight: 800; background: rgba(63,185,80,0.2); border-radius: 2px; padding: 0 2px; }
+
+  /* Actions Bar */
+  .actions-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  .filename-wrap { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 8px; }
+  .filename-wrap label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .filename-wrap input { flex: 1; font-family: var(--mono); font-size: 12.5px; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* Drop Overlay */
+  .drop-overlay {
+    position: fixed; inset: 0; z-index: 999;
+    background: rgba(12, 16, 23, 0.88);
+    display: none; place-items: center;
+    border: 3px dashed var(--accent);
+    margin: 12px; border-radius: 14px;
+  }
+  .drop-overlay.active { display: grid; }
+  .drop-box { text-align: center; padding: 28px; }
+  .drop-box h2 { margin: 0 0 8px; color: var(--accent); }
+  .drop-box p { margin: 0; color: var(--muted); }
+
+  footer {
+    margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted);
+  }
+  footer code { font-family: var(--mono); color: #b8c7da; }
+  footer a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  footer a:hover { text-decoration: underline; }
+
+  /* Tabs */
+  .tabs {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .tab-btn {
+    background: var(--panel); color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 14px;
+    font-size: 13px; font-weight: 700;
+  }
+  .tab-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-hi); background: var(--panel-alt); }
+  .tab-btn.active {
+    background: var(--accent-dim); color: var(--accent);
+    border-color: rgba(88, 166, 255, 0.55);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* License Tab */
+  .license-notice {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 13px 15px;
+    margin-bottom: 14px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .license-notice p { margin: 0 0 8px; }
+  .license-notice p:last-child { margin-bottom: 0; }
+  .license-notice a { color: var(--accent); }
+  .license-pre {
+    margin: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: #c9d1d9;
+    white-space: pre-wrap;
+    overflow-x: auto;
+    max-height: 68vh;
+    overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+<div class="drop-overlay" id="dropOverlay">
+  <div class="drop-box">
+    <h2>Drop /rom Folder or .bin Files Here</h2>
+    <p>All .bin XTIDE / Option ROM files will be inspected by WebAssembly immediately.</p>
+  </div>
+</div>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-badge">XT</div>
+      <div>
+        <h1>AutoXTIDE</h1>
+        <p>XTIDE Universal BIOS Option ROM Padder &amp; Checksum Generator &middot; Single-File WebAssembly</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="pill" id="wasmStatus"><span class="dot"></span><span>WASM loading&hellip;</span></span>
+      <span class="pill accent" id="sourcePill"><span class="dot"></span><span id="sourceLabel">Built-in ROMs</span></span>
+      <button type="button" id="btnLoadFolder" title="Pick a local /rom folder containing .bin files">Load /rom Folder</button>
+      <button type="button" id="btnLoadFiles" title="Pick individual .bin ROM files">Load .bin Files</button>
+      <button type="button" id="btnResetRoms" style="display:none" title="Switch back to embedded built-in ROM set">Reset Built-in</button>
+    </div>
+  </header>
+
+  <input type="file" id="folderInput" webkitdirectory directory multiple style="display:none">
+  <input type="file" id="fileInput" accept=".bin,.rom,application/octet-stream" multiple style="display:none">
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button type="button" class="tab-btn active" id="tabBtnBuilder" role="tab" aria-selected="true" aria-controls="tabBuilder">ROM Builder</button>
+    <button type="button" class="tab-btn" id="tabBtnLicense" role="tab" aria-selected="false" aria-controls="tabLicense">License (GPL v2)</button>
+  </nav>
+
+  <div class="tab-panel active" id="tabBuilder" role="tabpanel" aria-labelledby="tabBtnBuilder">
+  <div class="grid">
+    <!-- Left Column: ROM Selector -->
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title"><span class="step-num">1</span> Select XTIDE ROM</div>
+        <span class="tag" id="romCountBadge">0 ROMs</span>
+      </div>
+      <div class="card-body">
+        <div class="rom-toolbar">
+          <input type="text" class="input rom-search" id="romSearch" placeholder="Filter ROMs (xt, at, 386, ps2, tiny, large)...">
+        </div>
+        <div class="rom-hint" id="romHint"></div>
+        <div class="rom-list" id="romList"></div>
+      </div>
+    </div>
+
+    <!-- Right Column: Chip, Options, Fit Verification & Download -->
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">2</span> Select Target Flash / EPROM Chip</div>
+          <span class="tag" id="minChipTag">Min: —</span>
+        </div>
+        <div class="card-body">
+          <div class="chip-grid" id="chipGrid"></div>
+          <div class="custom-size-row" id="customSizeRow">
+            <label for="customKb" style="font-size:12.5px;color:var(--muted);font-weight:600;">Custom Chip Size (KB, 0.5&ndash;1024):</label>
+            <input type="number" class="input" id="customKb" value="32" min="1" max="1024" step="1" style="width:100px;font-family:var(--mono);">
+            <span id="customBytesLabel" style="font-family:var(--mono);font-size:12px;color:var(--accent);">32,768 bytes</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">3</span> Padding &amp; Checksum Configuration</div>
+        </div>
+        <div class="card-body">
+          <div class="opts-grid">
+            <div class="field">
+              <label for="modeSelect">Chip Layout / Alignment Mode</label>
+              <select id="modeSelect">
+                <option value="0" selected>Pad After ROM &mdash; Bottom-Aligned (Recommended)</option>
+                <option value="1">Mirror / Repeat ROM Across Chip (Power-of-2 Banks)</option>
+                <option value="2">Pad Before ROM &mdash; Top-Aligned (Upper Addr Tied High)</option>
+                <option value="3">Expand Option ROM Header to Full Chip (&le; 64 KB)</option>
+              </select>
+              <div class="field-help" id="modeHelp"></div>
+            </div>
+            <div class="field">
+              <label for="padByteSelect">Unused Space Pad / Fill Byte</label>
+              <select id="padByteSelect">
+                <option value="255" selected>0xFF &mdash; Erased EPROM / Flash (Recommended)</option>
+                <option value="0">0x00 &mdash; Zero Fill</option>
+              </select>
+              <div class="field-help">0xFF matches erased UV-EPROM/EEPROM/Flash cells for faster programming and lower wear.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">4</span> Fit Detection, WASM Checksum &amp; Export</div>
+          <button type="button" class="sm" id="btnExportManifest" title="Download a manifest.json for hosting a /rom folder over HTTP">Export rom/manifest.json</button>
+        </div>
+        <div class="card-body">
+          <div class="banner ok" id="fitBanner">
+            <div>
+              <div class="banner-title" id="fitTitle">Checking&hellip;</div>
+              <div class="banner-sub" id="fitSub"></div>
+            </div>
+            <button type="button" class="sm primary" id="btnAutoChip" style="display:none">Use Minimum Compatible Chip</button>
+          </div>
+
+          <div class="memmap-wrap">
+            <div class="memmap-label">
+              <span id="mapLeft">0x0000</span>
+              <span id="mapMid">Chip Memory Map</span>
+              <span id="mapRight">0x7FFF</span>
+            </div>
+            <div class="memmap-bar" id="memmapBar"></div>
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background:#1f6feb"></span>ROM Code</span>
+              <span class="legend-item"><span class="swatch" style="background:#388bfd55;border-right:2px solid var(--ok)"></span>ROM Pad + Checksum</span>
+              <span class="legend-item"><span class="swatch" style="background:repeating-linear-gradient(45deg,#1f6feb88,#1f6feb88 3px,#2a3950 3px,#2a3950 6px)"></span>Mirrored Bank</span>
+              <span class="legend-item"><span class="swatch" style="background:#1e2633;border:1px solid var(--border)"></span>Unused Chip Pad</span>
+            </div>
+          </div>
+
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-k">Option ROM Header</div>
+              <div class="metric-v" id="mSig">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">Header Size (Byte 2)</div>
+              <div class="metric-v" id="mHdrSize">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">Checksum Byte</div>
+              <div class="metric-v" id="mCksum">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">Option ROM 8-bit Sum</div>
+              <div class="metric-v" id="mSum8">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">Chip CRC-32</div>
+              <div class="metric-v" id="mCrc32">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">XGPro / TL866 Sum32</div>
+              <div class="metric-v" id="mSum32">—</div>
+            </div>
+          </div>
+
+          <div class="hex-grid">
+            <div class="hex-box">
+              <div class="hex-title" id="hexHdrTitle">Header Preview (0x0000 .. 0x003F)</div>
+              <pre class="hex-pre" id="hexHdr">—</pre>
+            </div>
+            <div class="hex-box">
+              <div class="hex-title" id="hexTailTitle">Checksum Region Preview</div>
+              <pre class="hex-pre" id="hexTail">—</pre>
+            </div>
+          </div>
+
+          <div class="actions-bar">
+            <div class="filename-wrap">
+              <label for="outFilename">Output:</label>
+              <input type="text" class="input" id="outFilename" value="ide_xt_27C256.bin">
+            </div>
+            <div class="btn-group">
+              <button type="button" class="ok-btn" id="btnDownloadBin">Download .bin</button>
+              <button type="button" id="btnDownloadHex">Download Intel .hex</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="tab-panel" id="tabLicense" role="tabpanel" aria-labelledby="tabBtnLicense">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">GNU General Public License, Version 2 (GPLv2)</div>
+        <button type="button" class="sm" id="btnDownloadLicense">Download LICENSE</button>
+      </div>
+      <div class="card-body">
+        <div class="license-notice">
+          <p><strong>AutoXTIDE</strong> and the bundled <strong>XTIDE Universal BIOS (XUB)</strong> ROM binaries are distributed under the terms of the <strong>GNU General Public License, version 2</strong>.</p>
+          <p>XTIDE Universal BIOS is copyright &copy; the XTIDE Universal BIOS contributors (<a href="https://www.xtideuniversalbios.org/" target="_blank" rel="noopener noreferrer">xtideuniversalbios.org</a>). Corresponding source code for both AutoXTIDE and XTIDE Universal BIOS is available under the GPLv2. This program is distributed in the hope that it will be useful, but <strong>WITHOUT ANY WARRANTY</strong>; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.</p>
+        </div>
+        <pre class="license-pre" id="licenseText"></pre>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    All ROM inspection, padding, mirroring, 8-bit Option ROM checksumming, and CRC-32 verification execute locally inside an embedded WebAssembly module (zero network or external dependencies).
+    Put updated <code>.bin</code> files in <code>./rom/</code> (auto-loaded over HTTP) or use <strong>Load /rom Folder</strong> / drag-and-drop when opened directly via <code>file://</code>.
+    &middot; Licensed under <a id="footerLicenseLink" href="#license">GNU GPL v2</a>.
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // Embedded artifacts injected by build.py
+  const WASM_B64 = "__WASM_BASE64__";
+  const BUILTIN_ROMS = __BUILTIN_ROMS_JSON__;
+  const LICENSE_TEXT = __LICENSE_JSON__;
+
+  // WASM memory layout constants (must match wasm_builder.py)
+  const IN_OFFSET = 0x000000;
+  const OUT_OFFSET = 0x080000;
+  const INFO_OFFSET = 0x180000;
+
+  // Common 8-bit parallel ROM / EPROM / EEPROM / Flash chips
+  const CHIPS = [
+    { id: "27C32",  name: "27C32",  aka: "2732",                 size: 4096,    pins: "24-pin DIP", kbit: "32 Kbit" },
+    { id: "27C64",  name: "27C64",  aka: "2764 / 28C64",         size: 8192,    pins: "28-pin DIP", kbit: "64 Kbit" },
+    { id: "27C128", name: "27C128", aka: "27128",                size: 16384,   pins: "28-pin DIP", kbit: "128 Kbit" },
+    { id: "27C256", name: "27C256", aka: "27256 / 28C256",       size: 32768,   pins: "28-pin DIP", kbit: "256 Kbit" },
+    { id: "27C512", name: "27C512", aka: "27512 / W27C512",      size: 65536,   pins: "28-pin DIP", kbit: "512 Kbit" },
+    { id: "27C010", name: "27C010", aka: "SST39SF010A / 29C010", size: 131072,  pins: "32-pin",     kbit: "1 Mbit" },
+    { id: "27C020", name: "27C020", aka: "SST39SF020A / 29C020", size: 262144,  pins: "32-pin",     kbit: "2 Mbit" },
+    { id: "27C040", name: "27C040", aka: "SST39SF040 / 29C040",  size: 524288,  pins: "32-pin",     kbit: "4 Mbit" },
+    { id: "27C080", name: "27C080", aka: "27C801",               size: 1048576, pins: "32-pin",     kbit: "8 Mbit" },
+    { id: "CUSTOM", name: "Custom", aka: "User-defined KB",      size: 32768,   pins: "Any 8-bit",  kbit: "Custom", isCustom: true }
+  ];
+
+  // Friendly metadata for standard XTIDE Universal BIOS filenames
+  const KNOWN_ROM_INFO = {
+    "ide_tiny.bin": { arch: "XT",   tier: "Tiny",  desc: "Minimal 8086/8088 build — fits in 4 KB (27C32)" },
+    "ide_xt.bin":   { arch: "XT",   tier: "Std",   desc: "Standard 8086/8088 XT build (8 KB Option ROM)" },
+    "ide_xtl.bin":  { arch: "XT",   tier: "Large", desc: "Full-featured 8086/8088 XT Large build (12 KB)" },
+    "ide_xtp.bin":  { arch: "XT+",  tier: "Std",   desc: "NEC V20/V30 / 80186 XT+ build (8 KB Option ROM)" },
+    "ide_xtpl.bin": { arch: "XT+",  tier: "Large", desc: "Full-featured V20/V30 / 80186 XT+ Large build (10 KB)" },
+    "ide_at.bin":   { arch: "AT",   tier: "Std",   desc: "Standard 286+ AT build (8 KB Option ROM)" },
+    "ide_atl.bin":  { arch: "AT",   tier: "Large", desc: "Full-featured 286+ AT Large build (10 KB)" },
+    "ide_386.bin":  { arch: "386",  tier: "Std",   desc: "386+ protected/32-bit optimized build (8 KB)" },
+    "ide_386l.bin": { arch: "386",  tier: "Large", desc: "Full-featured 386+ Large build (12 KB)" },
+    "ide_ps2.bin":  { arch: "PS/2", tier: "Std",   desc: "IBM PS/2 ESDI/MCA build (8 KB Option ROM)" },
+    "ide_ps2l.bin": { arch: "PS/2", tier: "Large", desc: "Full-featured IBM PS/2 Large build (10 KB)" }
+  };
+
+  const MODE_HELP = {
+    0: "Preserves Option ROM header size (byte[2]) to save PC UMB memory. Places ROM at 0x0000, writes checksum at end of Option ROM, pads remaining chip with fill byte.",
+    1: "Writes a valid checksummed Option ROM and repeats it across every power-of-2 hardware bank on the chip. Useful when upper address lines (A13/A14/A15) float or are tied high.",
+    2: "Places the valid checksummed Option ROM in the highest power-of-2 bank (chipSize - bankSize) and pads the lower area. Useful when upper address pins are pulled high (VCC).",
+    3: "Updates header byte[2] = chipSize / 512 and places the checksum at the very last byte of the chip. Only valid for chips \u2264 64 KB (uses more UMB space on PC)."
+  };
+
+  // State
+  let wasm = null;
+  let wasmMem = null;
+  let wasmInfo = null;
+  let roms = [];
+  let sourceKind = "builtin"; // "builtin" | "http-rom" | "folder" | "files"
+  let selectedRomIdx = 0;
+  let selectedChipId = "27C256";
+  let customSizeBytes = 32768;
+  let lastBuild = null; // { bytes: Uint8Array, meta: {...} }
+
+  // Helpers
+  const $ = id => document.getElementById(id);
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function hex(n, width = 2) {
+    return (n >>> 0).toString(16).toUpperCase().padStart(width, "0");
+  }
+
+  function fmtBytes(n) {
+    return n.toLocaleString("en-US") + " B";
+  }
+
+  function fmtKB(n) {
+    const kb = n / 1024;
+    return Number.isInteger(kb) ? `${kb} KB` : `${kb.toFixed(1)} KB`;
+  }
+
+  function getChipSize() {
+    if (selectedChipId === "CUSTOM") return customSizeBytes;
+    const c = CHIPS.find(x => x.id === selectedChipId);
+    return c ? c.size : 32768;
+  }
+
+  function getSelectedChip() {
+    const c = CHIPS.find(x => x.id === selectedChipId) || CHIPS[3];
+    if (c.isCustom) return { ...c, size: customSizeBytes, name: `Custom ${fmtKB(customSizeBytes)}` };
+    return c;
+  }
+
+  function parseXubStrings(bytes) {
+    let title = "";
+    let rev = "";
+    if (bytes.length >= 64) {
+      // Check for XUB signature around offset 6
+      let ascii = "";
+      for (let i = 6; i < Math.min(bytes.length, 96); i++) {
+        const b = bytes[i];
+        ascii += (b >= 32 && b < 127) ? String.fromCharCode(b) : "\0";
+      }
+      const parts = ascii.split("\0").filter(s => s.trim().length > 2);
+      if (parts.length > 0) title = parts[0].replace(/^XUB\d+/, "").trim();
+      if (parts.length > 1) rev = parts[1].trim();
+    }
+    return { title, rev };
+  }
+
+  function inspectRomWithWasm(name, bytes) {
+    if (bytes.length > 524288) {
+      return {
+        name, bytes, len: bytes.length,
+        hasSig: false, hdrBlocks: 0, declSize: 0,
+        rawSum8: 0, declSum8: -1, minRomSize: bytes.length, rawCrc32: 0,
+        oversizeInput: true, ...parseXubStrings(bytes)
+      };
+    }
+    wasmMem.set(bytes, IN_OFFSET);
+    const hasSig = wasm.inspect_rom(IN_OFFSET, bytes.length) === 1;
+    const hdrBlocks = wasmInfo[1];
+    const declSize = wasmInfo[2];
+    const rawSum8 = wasmInfo[3];
+    const declSum8 = wasmInfo[4];
+    const minRomSize = wasmInfo[5];
+    const rawCrc32 = wasmInfo[6] >>> 0;
+    const known = KNOWN_ROM_INFO[name.toLowerCase()] || null;
+    const parsed = parseXubStrings(bytes);
+
+    // Infer arch badge if unknown filename
+    let arch = known ? known.arch : "";
+    let tier = known ? known.tier : "";
+    let desc = known ? known.desc : (parsed.title || "Custom Option ROM binary");
+    if (!arch) {
+      const m = parsed.title.match(/\(([^)]+)\)/);
+      if (m) arch = m[1];
+      else if (hasSig) arch = "ROM";
+      else arch = "RAW";
+    }
+    if (!tier && declSize > 8192) tier = "Large";
+
+    return {
+      name, bytes, len: bytes.length,
+      hasSig, hdrBlocks, declSize,
+      rawSum8, declSum8, minRomSize, rawCrc32,
+      arch, tier, desc,
+      xubTitle: parsed.title, xubRev: parsed.rev
+    };
+  }
+
+  function getFitCode(rom, chipSize, mode) {
+    if (!rom || rom.oversizeInput) return 4;
+    return wasm.check_fit(rom.len, rom.declSize, chipSize, mode);
+  }
+
+  function findMinCompatibleChip(rom, mode) {
+    for (const c of CHIPS) {
+      if (c.isCustom) continue;
+      if (getFitCode(rom, c.size, mode) === 0) return c;
+    }
+    return null;
+  }
+
+  function loadRomEntries(entries, kind, label) {
+    if (!entries || entries.length === 0) return;
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    roms = entries.map(e => inspectRomWithWasm(e.name, e.bytes));
+    sourceKind = kind;
+    selectedRomIdx = Math.min(selectedRomIdx, roms.length - 1);
+    if (selectedRomIdx < 0) selectedRomIdx = 0;
+
+    // Default to ide_xt.bin if present on initial load
+    const xtIdx = roms.findIndex(r => r.name.toLowerCase() === "ide_xt.bin");
+    if (kind === "builtin" && xtIdx >= 0) selectedRomIdx = xtIdx;
+
+    $("sourceLabel").textContent = `${label} (${roms.length} ROM${roms.length === 1 ? "" : "s"})`;
+    $("btnResetRoms").style.display = kind === "builtin" ? "none" : "inline-flex";
+    updateRomHint();
+    renderAll();
+  }
+
+  function updateRomHint() {
+    const hint = $("romHint");
+    if (sourceKind === "http-rom") {
+      hint.innerHTML = `Auto-loaded <strong>${roms.length}</strong> ROM file(s) from <code>./rom/</code> folder. Drop files or click <strong>Reset Built-in</strong> to compare against embedded ROMs.`;
+    } else if (sourceKind === "folder") {
+      hint.innerHTML = `Loaded <strong>${roms.length}</strong> ROM file(s) from your selected <code>/rom</code> folder. Click <strong>Reset Built-in</strong> to restore the embedded set.`;
+    } else if (sourceKind === "files") {
+      hint.innerHTML = `Loaded <strong>${roms.length}</strong> custom <code>.bin</code> file(s). Drag &amp; drop a <code>/rom</code> folder anytime to replace.`;
+    } else if (location.protocol === "file:") {
+      hint.innerHTML = `Running offline via <code>file://</code> with <strong>${roms.length}</strong> embedded XTIDE ROMs. Click <strong>Load /rom Folder</strong> or drag-and-drop a <code>/rom</code> folder to load an updated set.`;
+    } else {
+      hint.innerHTML = `Using <strong>${roms.length}</strong> built-in XTIDE ROMs (no <code>./rom/</code> folder detected). Place updated <code>.bin</code> files in <code>./rom/</code> or drag-and-drop them here.`;
+    }
+  }
+
+  // Attempt auto-discovery of ./rom/ folder when served over HTTP(S)
+  async function tryAutoLoadHttpRomFolder() {
+    if (location.protocol !== "http:" && location.protocol !== "https:") return false;
+    let fileNames = [];
+
+    // 1. Try ./rom/manifest.json
+    try {
+      const r = await fetch("./rom/manifest.json", { cache: "no-store" });
+      if (r.ok) {
+        const data = await r.json();
+        const arr = Array.isArray(data) ? data : (Array.isArray(data.roms) ? data.roms : []);
+        fileNames = arr.filter(x => typeof x === "string" && x.toLowerCase().endsWith(".bin"));
+      }
+    } catch (_) {}
+
+    // 2. Try parsing ./rom/ directory index HTML
+    if (fileNames.length === 0) {
+      try {
+        const r = await fetch("./rom/", { cache: "no-store" });
+        if (r.ok) {
+          const ct = (r.headers.get("content-type") || "").toLowerCase();
+          if (ct.includes("html")) {
+            const html = await r.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const seen = new Set();
+            for (const a of doc.querySelectorAll("a[href]")) {
+              const rawHref = a.getAttribute("href") || "";
+              const clean = rawHref.split("?")[0].split("#")[0];
+              if (clean.toLowerCase().endsWith(".bin") && !clean.includes("..")) {
+                const base = decodeURIComponent(clean.split("/").pop());
+                if (base && !seen.has(base)) { seen.add(base); fileNames.push(base); }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (fileNames.length === 0) return false;
+
+    const loaded = [];
+    for (const fn of fileNames) {
+      try {
+        const r = await fetch("./rom/" + encodeURIComponent(fn), { cache: "no-store" });
+        if (r.ok) {
+          const buf = await r.arrayBuffer();
+          if (buf.byteLength > 0) loaded.push({ name: fn, bytes: new Uint8Array(buf) });
+        }
+      } catch (_) {}
+    }
+
+    if (loaded.length > 0) {
+      loadRomEntries(loaded, "http-rom", "/rom folder");
+      return true;
+    }
+    return false;
+  }
+
+  function renderRomList() {
+    const query = $("romSearch").value.trim().toLowerCase();
+    const chipSize = getChipSize();
+    const mode = Number($("modeSelect").value);
+    const list = $("romList");
+    list.innerHTML = "";
+
+    let shown = 0;
+    roms.forEach((rom, idx) => {
+      const hay = `${rom.name} ${rom.arch} ${rom.tier} ${rom.desc} ${rom.xubTitle} ${rom.xubRev}`.toLowerCase();
+      if (query && !hay.includes(query)) return;
+      shown++;
+
+      const fitCode = getFitCode(rom, chipSize, mode);
+      let fitBadge = "";
+      if (fitCode === 0) {
+        if (rom.minRomSize === chipSize) fitBadge = `<span class="tag warn">EXACT</span>`;
+        else fitBadge = `<span class="tag ok">FITS</span>`;
+      } else {
+        fitBadge = `<span class="tag err">TOO BIG</span>`;
+      }
+
+      const div = document.createElement("div");
+      div.className = "rom-item" + (idx === selectedRomIdx ? " selected" : "");
+      div.innerHTML = `
+        <div class="rom-top">
+          <span class="rom-name">${escapeHtml(rom.name)}</span>
+          <div class="rom-badges">
+            ${rom.arch ? `<span class="tag arch">${escapeHtml(rom.arch)}</span>` : ""}
+            ${rom.tier === "Large" ? `<span class="tag large">Large</span>` : ""}
+            ${fitBadge}
+          </div>
+        </div>
+        <div class="rom-meta">
+          <span>Raw: <strong>${fmtBytes(rom.len)}</strong> &rarr; ROM: <strong>${rom.declSize ? fmtKB(rom.declSize) : fmtKB(rom.minRomSize)}</strong></span>
+          <span>${escapeHtml(rom.xubRev || (rom.hasSig ? "55 AA OK" : "No 55 AA"))}</span>
+        </div>
+        <div class="rom-desc">${escapeHtml(rom.desc)}</div>
+      `;
+      div.addEventListener("click", () => {
+        selectedRomIdx = idx;
+        renderAll();
+      });
+      list.appendChild(div);
+    });
+
+    $("romCountBadge").textContent = `${shown} / ${roms.length} ROM${roms.length === 1 ? "" : "s"}`;
+  }
+
+  function renderChipGrid() {
+    const rom = roms[selectedRomIdx];
+    const mode = Number($("modeSelect").value);
+    const minChip = rom ? findMinCompatibleChip(rom, mode) : null;
+    $("minChipTag").textContent = minChip ? `Min: ${minChip.name} (${fmtKB(minChip.size)})` : "Min: Custom";
+
+    const grid = $("chipGrid");
+    grid.innerHTML = "";
+
+    for (const chip of CHIPS) {
+      const sz = chip.isCustom ? customSizeBytes : chip.size;
+      const fit = rom ? getFitCode(rom, sz, mode) : 0;
+      const isMin = minChip && !chip.isCustom && minChip.id === chip.id;
+
+      let badgeHtml = "";
+      if (fit === 0) {
+        badgeHtml = isMin ? `<span class="tag arch">MIN FIT</span>` : `<span class="tag ok">FITS</span>`;
+      } else if (fit === 3) {
+        badgeHtml = `<span class="tag warn">&gt;64KB</span>`;
+      } else {
+        badgeHtml = `<span class="tag err">SMALL</span>`;
+      }
+
+      const card = document.createElement("div");
+      card.className = "chip-card"
+        + (chip.id === selectedChipId ? " selected" : "")
+        + (fit !== 0 ? " too-small" : "");
+
+      card.innerHTML = `
+        <div class="chip-top">
+          <span class="chip-name">${escapeHtml(chip.name)}</span>
+          ${badgeHtml}
+        </div>
+        <div class="chip-size">${fmtKB(sz)} <span style="font-weight:400;color:var(--muted);font-size:11px">(${chip.kbit})</span></div>
+        <div class="chip-sub">${escapeHtml(chip.aka)} &middot; ${escapeHtml(chip.pins)}</div>
+      `;
+      card.addEventListener("click", () => {
+        selectedChipId = chip.id;
+        $("customSizeRow").classList.toggle("visible", selectedChipId === "CUSTOM");
+        renderAll();
+      });
+      grid.appendChild(card);
+    }
+    $("customSizeRow").classList.toggle("visible", selectedChipId === "CUSTOM");
+  }
+
+  function formatHexSlice(buf, startAddr, len, highlights = {}) {
+    const lines = [];
+    const end = Math.min(buf.length, startAddr + len);
+    const rowStart = startAddr & ~0xF;
+    for (let addr = rowStart; addr < end; addr += 16) {
+      let hexParts = [];
+      let ascParts = [];
+      for (let j = 0; j < 16; j++) {
+        const pos = addr + j;
+        if (pos < startAddr || pos >= end) {
+          hexParts.push("  ");
+          ascParts.push(" ");
+        } else {
+          const b = buf[pos];
+          const h = hex(b, 2);
+          const cls = highlights[pos];
+          hexParts.push(cls ? `<span class="${cls}">${h}</span>` : h);
+          const ch = (b >= 32 && b < 127) ? escapeHtml(String.fromCharCode(b)) : ".";
+          ascParts.push(cls ? `<span class="${cls}">${ch}</span>` : ch);
+        }
+        if (j === 7) hexParts.push("");
+      }
+      lines.push(`<span style="color:var(--muted)">${hex(addr, 4)}:</span> ${hexParts.join(" ")}  <span style="color:#8b9bb0">${ascParts.join("")}</span>`);
+    }
+    return lines.join("\n");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    })[ch]);
+  }
+
+  function buildSuggestedFilename(rom, chip, mode, padByte) {
+    const stem = rom.name.replace(/\.bin$/i, "");
+    const chipTag = chip.id === "CUSTOM" ? `${Math.round(chip.size / 1024)}K` : chip.id;
+    const modeTag = mode === 1 ? "_mir" : mode === 2 ? "_top" : mode === 3 ? "_exp" : "";
+    const padTag = padByte === 0 ? "_00" : "";
+    return `${stem}_${chipTag}${modeTag}${padTag}.bin`;
+  }
+
+  function buildAndRenderOutput() {
+    const rom = roms[selectedRomIdx];
+    const chip = getSelectedChip();
+    const chipSize = chip.size;
+    const mode = Number($("modeSelect").value);
+    const padByte = Number($("padByteSelect").value);
+
+    $("modeHelp").textContent = MODE_HELP[mode] || "";
+
+    if (!rom) {
+      lastBuild = null;
+      $("btnDownloadBin").disabled = true;
+      $("btnDownloadHex").disabled = true;
+      return;
+    }
+
+    const fitCode = getFitCode(rom, chipSize, mode);
+    const minChip = findMinCompatibleChip(rom, mode);
+    const banner = $("fitBanner");
+    const autoBtn = $("btnAutoChip");
+
+    if (fitCode !== 0) {
+      lastBuild = null;
+      banner.className = "banner err";
+      $("fitTitle").textContent = "DOES NOT FIT — Flashing Blocked";
+
+      if (fitCode === 1) {
+        const over = rom.len - chipSize;
+        $("fitSub").textContent = `${rom.name} raw size (${fmtBytes(rom.len)}) exceeds ${chip.name} (${fmtBytes(chipSize)}) by ${fmtBytes(over)}.`;
+      } else if (fitCode === 2) {
+        const over = rom.declSize - chipSize;
+        $("fitSub").textContent = `${rom.name} declares a ${fmtKB(rom.declSize)} Option ROM (${rom.hdrBlocks}\u00d7512 B), which exceeds ${chip.name} (${fmtKB(chipSize)}) by ${fmtBytes(over)}.`;
+      } else if (fitCode === 3) {
+        $("fitSub").textContent = `Expand Header mode requires a chip \u2264 64 KB (27C512 or smaller) because Option ROM header byte[2] is 8-bit. Switch to Bottom-Aligned or Mirror mode for ${chip.name}.`;
+      } else {
+        $("fitSub").textContent = `Invalid input or chip size (${fmtBytes(rom.len)} into ${fmtBytes(chipSize)}).`;
+      }
+
+      if (minChip) {
+        autoBtn.style.display = "inline-flex";
+        autoBtn.textContent = `Switch to ${minChip.name} (${fmtKB(minChip.size)})`;
+        autoBtn.onclick = () => { selectedChipId = minChip.id; renderAll(); };
+      } else {
+        autoBtn.style.display = "none";
+      }
+
+      // Show overflow bar
+      $("mapLeft").textContent = "0x0000";
+      $("mapMid").textContent = `${fmtBytes(Math.max(rom.len, rom.declSize))} required > ${fmtBytes(chipSize)} chip`;
+      $("mapRight").textContent = "0x" + hex(chipSize - 1, 4);
+      $("memmapBar").innerHTML = `<div class="seg overflow" style="width:100%"></div>`;
+
+      $("mSig").className = "metric-v " + (rom.hasSig ? "ok" : "warn");
+      $("mSig").textContent = rom.hasSig ? "55 AA (Valid)" : "Missing 55 AA";
+      $("mHdrSize").textContent = rom.declSize ? `0x${hex(rom.hdrBlocks)} (${fmtKB(rom.declSize)})` : "None";
+      $("mCksum").className = "metric-v err"; $("mCksum").textContent = "N/A";
+      $("mSum8").className = "metric-v err"; $("mSum8").textContent = "N/A";
+      $("mCrc32").textContent = "—";
+      $("mSum32").textContent = "—";
+      $("hexHdr").textContent = "Select a compatible chip or mode to generate output image.";
+      $("hexTail").textContent = "—";
+
+      $("btnDownloadBin").disabled = true;
+      $("btnDownloadHex").disabled = true;
+      return;
+    }
+
+    // Build image inside WebAssembly!
+    wasmMem.set(rom.bytes, IN_OFFSET);
+    const rc = wasm.build_rom_image(IN_OFFSET, rom.len, OUT_OFFSET, chipSize, padByte, mode);
+    if (rc !== 0) {
+      lastBuild = null;
+      banner.className = "banner err";
+      $("fitTitle").textContent = `WASM Build Error (code ${rc})`;
+      $("fitSub").textContent = "Could not build output image with current settings.";
+      $("btnDownloadBin").disabled = true;
+      $("btnDownloadHex").disabled = true;
+      return;
+    }
+
+    const outRomStart = wasmInfo[8];
+    const outRomSize = wasmInfo[9];
+    const outCksumOff = wasmInfo[10];
+    const outCksumByte = wasmInfo[11];
+    const outRomSum8 = wasmInfo[12];
+    const outChipSum32 = wasmInfo[13] >>> 0;
+    const outChipCrc32 = wasmInfo[14] >>> 0;
+    const outCopies = wasmInfo[15];
+
+    const outBytes = new Uint8Array(chipSize);
+    outBytes.set(wasmMem.subarray(OUT_OFFSET, OUT_OFFSET + chipSize));
+
+    lastBuild = {
+      bytes: outBytes,
+      meta: { outRomStart, outRomSize, outCksumOff, outCksumByte, outRomSum8, outChipSum32, outChipCrc32, outCopies }
+    };
+
+    // Update filename suggestion
+    $("outFilename").value = buildSuggestedFilename(rom, chip, mode, padByte);
+
+    // Banner status & warnings
+    autoBtn.style.display = "none";
+    const warnings = [];
+    if (!rom.hasSig) warnings.push("Input lacks 0x55 0xAA Option ROM header (checksum still written at tail).");
+    if (rom.len === outRomSize) warnings.push("Input fills entire Option ROM slot; last byte was updated in-place as checksum.");
+    if (rom.hasSig && rom.declSize > 0 && rom.len > rom.declSize) warnings.push(`Input exceeded original header size (${fmtKB(rom.declSize)}); header byte[2] expanded to ${fmtKB(outRomSize)}.`);
+
+    const pctUsed = ((rom.len / chipSize) * 100).toFixed(1);
+    const freeChip = chipSize - outRomSize;
+    const slackInRom = Math.max(0, outRomSize - rom.len - 1);
+
+    if (warnings.length > 0) {
+      banner.className = "banner warn";
+      $("fitTitle").textContent = "FITS WITH NOTICE — Checksum Verified (0x00)";
+      $("fitSub").textContent = warnings.join(" ");
+    } else {
+      banner.className = "banner ok";
+      const copyNote = outCopies > 1 ? ` Mirrored ${outCopies}\u00d7 across chip.` : "";
+      $("fitTitle").textContent = `READY TO FLASH — ${chip.name} (${fmtKB(chipSize)})`;
+      $("fitSub").textContent = `${fmtBytes(rom.len)} code + ${fmtBytes(slackInRom)} ROM pad + 1 B checksum = ${fmtKB(outRomSize)} Option ROM (${pctUsed}% code utilization, ${fmtBytes(freeChip)} extra chip space).${copyNote}`;
+    }
+
+    // Visual Memory Map
+    $("mapLeft").textContent = "0x0000";
+    $("mapMid").textContent = `${chip.name} (${fmtBytes(chipSize)}) \u2022 ROM @ 0x${hex(outRomStart, 4)}..0x${hex(outRomStart + outRomSize - 1, 4)}`;
+    $("mapRight").textContent = "0x" + hex(chipSize - 1, 4);
+
+    const bar = $("memmapBar");
+    bar.innerHTML = "";
+    const addSeg = (cls, bytes, title) => {
+      if (bytes <= 0) return;
+      const d = document.createElement("div");
+      d.className = "seg " + cls;
+      d.style.width = ((bytes / chipSize) * 100).toFixed(4) + "%";
+      d.title = title;
+      bar.appendChild(d);
+    };
+
+    if (mode === 2 && outRomStart > 0) {
+      addSeg("unused", outRomStart, `Leading pad 0x${hex(padByte)}: ${fmtBytes(outRomStart)}`);
+    }
+    addSeg("code", rom.len, `ROM code: ${fmtBytes(rom.len)}`);
+    addSeg("rompad", Math.max(0, outRomSize - rom.len), `ROM pad + checksum byte @ 0x${hex(outCksumOff, 4)}`);
+    if (mode === 1 && outCopies > 1) {
+      const bankStride = wasm.next_pow2(outRomSize);
+      const bankPad = Math.max(0, bankStride - outRomSize);
+      if (bankPad > 0) addSeg("unused", bankPad, `Bank tail pad: ${fmtBytes(bankPad)}`);
+      addSeg("mirror", chipSize - bankStride, `${outCopies - 1} mirrored ROM bank(s)`);
+    } else {
+      const tailUnused = chipSize - (outRomStart + outRomSize);
+      if (tailUnused > 0) addSeg("unused", tailUnused, `Unused chip pad 0x${hex(padByte)}: ${fmtBytes(tailUnused)}`);
+    }
+
+    // Metrics
+    const hdrByte2 = outBytes[outRomStart + 2];
+    $("mSig").className = "metric-v " + (rom.hasSig ? "ok" : "warn");
+    $("mSig").textContent = rom.hasSig ? "55 AA (Valid)" : `${hex(outBytes[outRomStart])} ${hex(outBytes[outRomStart + 1])}`;
+
+    $("mHdrSize").className = "metric-v";
+    $("mHdrSize").textContent = `0x${hex(hdrByte2)} (${hdrByte2}\u00d7512 = ${fmtKB(hdrByte2 * 512)})`;
+
+    $("mCksum").className = "metric-v ok";
+    $("mCksum").textContent = `0x${hex(outCksumByte)} @ 0x${hex(outCksumOff, 4)}`;
+
+    $("mSum8").className = "metric-v " + (outRomSum8 === 0 ? "ok" : "err");
+    $("mSum8").textContent = outRomSum8 === 0 ? "0x00 (PASS)" : `0x${hex(outRomSum8)} (FAIL)`;
+
+    $("mCrc32").className = "metric-v";
+    $("mCrc32").textContent = `0x${hex(outChipCrc32, 8)}`;
+
+    $("mSum32").className = "metric-v";
+    $("mSum32").textContent = `0x${hex(outChipSum32, 8)}`;
+
+    // Hex Previews
+    const hdrHl = {};
+    hdrHl[outRomStart] = "hl-sig";
+    hdrHl[outRomStart + 1] = "hl-sig";
+    hdrHl[outRomStart + 2] = "hl-sz";
+    $("hexHdrTitle").textContent = `ROM Header (0x${hex(outRomStart, 4)} .. 0x${hex(outRomStart + 63, 4)})`;
+    $("hexHdr").innerHTML = formatHexSlice(outBytes, outRomStart, 64, hdrHl);
+
+    const tailStart = Math.max(0, (outCksumOff - 47) & ~0xF);
+    const tailLen = Math.min(outBytes.length - tailStart, 64);
+    const tailHl = {};
+    tailHl[outCksumOff] = "hl-ck";
+    $("hexTailTitle").textContent = `Checksum Tail (0x${hex(tailStart, 4)} .. 0x${hex(tailStart + tailLen - 1, 4)})`;
+    $("hexTail").innerHTML = formatHexSlice(outBytes, tailStart, tailLen, tailHl);
+
+    $("btnDownloadBin").disabled = false;
+    $("btnDownloadHex").disabled = false;
+  }
+
+  function renderAll() {
+    renderRomList();
+    renderChipGrid();
+    buildAndRenderOutput();
+  }
+
+  // Export helpers
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function toIntelHex(bytes) {
+    const lines = [];
+    let currentUpper = -1;
+    const rec = (addr, type, data) => {
+      let sum = data.length + ((addr >> 8) & 0xFF) + (addr & 0xFF) + type;
+      let s = `:${hex(data.length, 2)}${hex(addr, 4)}${hex(type, 2)}`;
+      for (let i = 0; i < data.length; i++) {
+        sum += data[i];
+        s += hex(data[i], 2);
+      }
+      const ck = (256 - (sum & 0xFF)) & 0xFF;
+      return s + hex(ck, 2);
+    };
+
+    for (let off = 0; off < bytes.length; off += 16) {
+      const upper = (off >>> 16) & 0xFFFF;
+      if (upper !== currentUpper && (bytes.length > 65536 || currentUpper !== -1)) {
+        lines.push(rec(0, 4, [(upper >> 8) & 0xFF, upper & 0xFF]));
+        currentUpper = upper;
+      }
+      const chunk = bytes.subarray(off, Math.min(bytes.length, off + 16));
+      lines.push(rec(off & 0xFFFF, 0, chunk));
+    }
+    lines.push(":00000001FF");
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  // File & Folder Loading
+  async function readFileList(fileList, kind, label) {
+    const bins = Array.from(fileList).filter(f => f.name.toLowerCase().endsWith(".bin") || f.name.toLowerCase().endsWith(".rom"));
+    if (bins.length === 0) {
+      alert("No .bin or .rom files found in the selected folder/files.");
+      return;
+    }
+    const entries = [];
+    for (const f of bins) {
+      const buf = await f.arrayBuffer();
+      entries.push({ name: f.name, bytes: new Uint8Array(buf) });
+    }
+    loadRomEntries(entries, kind, label);
+  }
+
+  async function collectDroppedFiles(dataTransfer) {
+    const files = [];
+    const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+
+    async function walkEntry(entry) {
+      if (entry.isFile) {
+        await new Promise(res => entry.file(f => { files.push(f); res(); }, () => res()));
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const readBatch = () => new Promise(res => reader.readEntries(res, () => res([])));
+        while (true) {
+          const batch = await readBatch();
+          if (!batch || batch.length === 0) break;
+          for (const child of batch) await walkEntry(child);
+        }
+      }
+    }
+
+    if (items.length > 0 && typeof items[0].webkitGetAsEntry === "function") {
+      for (const item of items) {
+        const entry = item.webkitGetAsEntry();
+        if (entry) await walkEntry(entry);
+      }
+    } else if (dataTransfer.files) {
+      for (const f of dataTransfer.files) files.push(f);
+    }
+    return files;
+  }
+
+  // Wire UI Events
+  $("romSearch").addEventListener("input", renderRomList);
+  $("modeSelect").addEventListener("change", renderAll);
+  $("padByteSelect").addEventListener("change", buildAndRenderOutput);
+
+  $("customKb").addEventListener("input", () => {
+    let kb = Math.max(1, Math.min(1024, Math.floor(Number($("customKb").value) || 1)));
+    customSizeBytes = kb * 1024;
+    $("customBytesLabel").textContent = `${fmtBytes(customSizeBytes)} (${kb * 8} Kbit)`;
+    renderAll();
+  });
+
+  $("btnLoadFolder").addEventListener("click", () => {
+    $("folderInput").value = "";
+    $("folderInput").click();
+  });
+  $("folderInput").addEventListener("change", e => {
+    if (e.target.files && e.target.files.length) {
+      readFileList(e.target.files, "folder", "/rom folder");
+    }
+  });
+
+  $("btnLoadFiles").addEventListener("click", () => {
+    $("fileInput").value = "";
+    $("fileInput").click();
+  });
+  $("fileInput").addEventListener("change", e => {
+    if (e.target.files && e.target.files.length) {
+      readFileList(e.target.files, "files", "Custom files");
+    }
+  });
+
+  $("btnResetRoms").addEventListener("click", () => {
+    const builtIn = BUILTIN_ROMS.map(r => ({ name: r.name, bytes: b64ToBytes(r.b64) }));
+    loadRomEntries(builtIn, "builtin", "Built-in ROMs");
+  });
+
+  $("btnDownloadBin").addEventListener("click", () => {
+    if (!lastBuild) return;
+    const name = ($("outFilename").value.trim() || "xtide_padded.bin");
+    triggerDownload(new Blob([lastBuild.bytes], { type: "application/octet-stream" }), name);
+  });
+
+  $("btnDownloadHex").addEventListener("click", () => {
+    if (!lastBuild) return;
+    const binName = ($("outFilename").value.trim() || "xtide_padded.bin");
+    const hexName = binName.replace(/\.bin$/i, "") + ".hex";
+    const ihex = toIntelHex(lastBuild.bytes);
+    triggerDownload(new Blob([ihex], { type: "text/plain" }), hexName);
+  });
+
+  $("btnExportManifest").addEventListener("click", () => {
+    const manifest = { roms: roms.map(r => r.name) };
+    triggerDownload(new Blob([JSON.stringify(manifest, null, 2) + "\n"], { type: "application/json" }), "manifest.json");
+  });
+
+  // Tab navigation (ROM Builder / License GPL v2)
+  function switchTab(tabName) {
+    const isLicense = tabName === "license";
+    $("tabBtnBuilder").classList.toggle("active", !isLicense);
+    $("tabBtnBuilder").setAttribute("aria-selected", String(!isLicense));
+    $("tabBuilder").classList.toggle("active", !isLicense);
+    $("tabBtnLicense").classList.toggle("active", isLicense);
+    $("tabBtnLicense").setAttribute("aria-selected", String(isLicense));
+    $("tabLicense").classList.toggle("active", isLicense);
+  }
+
+  $("tabBtnBuilder").addEventListener("click", () => switchTab("builder"));
+  $("tabBtnLicense").addEventListener("click", () => switchTab("license"));
+  $("footerLicenseLink").addEventListener("click", e => {
+    e.preventDefault();
+    switchTab("license");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  $("btnDownloadLicense").addEventListener("click", () => {
+    triggerDownload(new Blob([LICENSE_TEXT], { type: "text/plain;charset=utf-8" }), "LICENSE");
+  });
+
+  // Populate embedded GPL v2 license text
+  $("licenseText").textContent = LICENSE_TEXT;
+  if (location.hash === "#license") switchTab("license");
+
+  // Drag & Drop support for /rom folder or .bin files
+  let dragDepth = 0;
+  window.addEventListener("dragenter", e => {
+    e.preventDefault();
+    dragDepth++;
+    $("dropOverlay").classList.add("active");
+  });
+  window.addEventListener("dragover", e => { e.preventDefault(); });
+  window.addEventListener("dragleave", e => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) $("dropOverlay").classList.remove("active");
+  });
+  window.addEventListener("drop", async e => {
+    e.preventDefault();
+    dragDepth = 0;
+    $("dropOverlay").classList.remove("active");
+    const files = await collectDroppedFiles(e.dataTransfer);
+    if (files.length > 0) {
+      switchTab("builder");
+      readFileList(files, "folder", "Dropped /rom");
+    }
+  });
+
+  // Bootstrap WebAssembly & ROM Set
+  async function init() {
+    try {
+      const wasmBytes = b64ToBytes(WASM_B64);
+      const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+      wasm = instance.exports;
+      wasm.init_crc32();
+      wasmMem = new Uint8Array(wasm.memory.buffer);
+      wasmInfo = new Int32Array(wasm.memory.buffer, INFO_OFFSET, 16);
+
+      const st = $("wasmStatus");
+      st.innerHTML = `<span class="dot"></span><span>WASM Ready (${wasmBytes.length} B)</span>`;
+
+      const builtIn = BUILTIN_ROMS.map(r => ({ name: r.name, bytes: b64ToBytes(r.b64) }));
+      loadRomEntries(builtIn, "builtin", "Built-in ROMs");
+
+      // Automatically check ./rom/ if served via HTTP(S)
+      await tryAutoLoadHttpRomFolder();
+    } catch (err) {
+      const st = $("wasmStatus");
+      st.classList.add("err");
+      st.innerHTML = `<span class="dot"></span><span>WASM Init Failed</span>`;
+      $("fitBanner").className = "banner err";
+      $("fitTitle").textContent = "WebAssembly Initialization Error";
+      $("fitSub").textContent = String(err);
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
